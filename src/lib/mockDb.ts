@@ -82,7 +82,7 @@ export const POLICIES: Record<Platform, ShippingPolicy> = {
   ZIGZAG: { shippingFee: 3000, freeShippingThreshold: 40000 },
 };
 
-/** 원클릭 데모용 3개 상품 장바구니 */
+/** 샘플 3개 상품 장바구니 (샘플 담기 버튼에서 사용) */
 export const DEMO_CART_IDS = ['linen-shirt', 'wide-denim', 'mini-bag'];
 
 export const MAX_CART_ITEMS = 5;

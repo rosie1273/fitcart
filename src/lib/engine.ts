@@ -1,13 +1,14 @@
 /*
  * FitCart 계산 엔진 (순수 TypeScript, 결정적 연산).
  * - 모든 금액(쿠폰 할인, 안분, 배송비, 최종 결제액)은 이 파일에서만 계산합니다.
- * - LLM(Haiku)은 이 결과를 읽고 설명 문구만 작성합니다. 숫자를 직접 계산하지 않습니다.
+ * - LLM은 이 결과를 읽고 설명 문구만 작성합니다. 숫자를 직접 계산하지 않습니다.
  *
  * 탐색 방식: 장바구니 상품을 "주문 묶음(set partition)"으로 나누고,
  * 각 묶음마다 플랫폼과 쿠폰(1주문 1쿠폰, 쿠폰 1회 사용)을 고르는 모든 조합을 평가해 최저 결제액을 찾습니다.
  * 상품 수는 MAX_CART_ITEMS(5)개 이하로 제한합니다 (조합 수 보장).
  */
-import { COUPONS, MAX_CART_ITEMS, POLICIES, PLATFORM_LABEL, getProduct } from './mockDb';
+import { MAX_CART_ITEMS, POLICIES, PLATFORM_LABEL } from './mockDb';
+import { won } from './format';
 import type {
   CheckoutPlan,
   Coupon,
@@ -16,8 +17,8 @@ import type {
   OrderPlan,
   Platform,
   PlanKey,
+  Product,
 } from './types';
-import { won } from './format';
 
 const PLATFORMS: Platform[] = ['ABLY', 'ZIGZAG'];
 
@@ -28,15 +29,18 @@ interface Line {
   price: number;
 }
 
-/** 주어진 상품 인덱스 묶음들을 플랫폼에서 판매 가능한지 확인하며 라인 생성. 판매 불가면 null */
-function makeLines(platform: Platform, cartIds: string[], idxs: number[]): Line[] | null {
+function displayName(p: Product): string {
+  return p.brand ? `${p.brand} ${p.name}` : p.name;
+}
+
+/** 주어진 상품 인덱스 묶음을 플랫폼에서 판매 가능한지 확인하며 라인 생성. 판매 불가면 null */
+function makeLines(platform: Platform, cart: Product[], idxs: number[]): Line[] | null {
   const lines: Line[] = [];
   for (const idx of idxs) {
-    const product = getProduct(cartIds[idx]);
-    if (!product) return null;
+    const product = cart[idx];
     const price = product.prices[platform];
     if (price === undefined) return null;
-    lines.push({ idx, productId: product.id, name: `${product.brand} ${product.name}`, price });
+    lines.push({ idx, productId: product.id, name: displayName(product), price });
   }
   return lines;
 }
@@ -141,7 +145,7 @@ function isBetter(a: CheckoutPlan, b: CheckoutPlan): boolean {
 
 /** 허용 플랫폼 안에서 최저 결제 조합 탐색 */
 function searchBest(
-  cartIds: string[],
+  cart: Product[],
   coupons: Coupon[],
   platforms: Platform[],
   key: PlanKey,
@@ -151,35 +155,58 @@ function searchBest(
   const evalOrder = (platform: Platform, block: number[], coupon: Coupon | null) => {
     const cacheKey = `${platform}|${block.join(',')}|${coupon?.id ?? ''}`;
     if (!cache.has(cacheKey)) {
-      const lines = makeLines(platform, cartIds, block);
+      const lines = makeLines(platform, cart, block);
       cache.set(cacheKey, lines ? evaluateOrder(platform, lines, coupon) : null);
     }
     return cache.get(cacheKey) ?? null;
   };
 
   let best: CheckoutPlan | null = null;
-  const indices = cartIds.map((_, i) => i);
+  const indices = cart.map((_, i) => i);
 
   for (const blocks of setPartitions(indices)) {
-    const dfs = (i: number, orders: OrderPlan[], used: Set<string>) => {
+    // 하한값: 각 묶음이 가질 수 있는 최소 결제액 (쿠폰 중복 제약은 무시한 값이라 실제 값보다 작거나 같음)
+    const lowerBounds = blocks.map((block) => {
+      let lb = Infinity;
+      for (const platform of platforms) {
+        for (const coupon of [null, ...coupons.filter((c) => c.platform === platform)]) {
+          const order = evalOrder(platform, block, coupon);
+          if (order && order.payable < lb) lb = order.payable;
+        }
+      }
+      return lb;
+    });
+    if (lowerBounds.some((lb) => lb === Infinity)) continue; // 이 묶음 구성은 판매 불가
+    const suffix: number[] = new Array(blocks.length + 1).fill(0);
+    for (let k = blocks.length - 1; k >= 0; k--) suffix[k] = suffix[k + 1] + lowerBounds[k];
+
+    const dfs = (i: number, orders: OrderPlan[], used: Set<string>, partial: number) => {
+      // 가지치기: 남은 묶음의 최소 결제액까지 더해도 이미 찾은 최저값을 넘으면 중단
+      if (best && partial + suffix[i] > best.payable) return;
       if (i === blocks.length) {
         const plan = summarize(key, title, orders);
         if (!best || isBetter(plan, best)) best = plan;
         return;
       }
       const block = blocks[i];
+      const candidates: { order: OrderPlan; coupon: Coupon | null }[] = [];
       for (const platform of platforms) {
         const pool = coupons.filter((c) => c.platform === platform && !used.has(c.id));
         for (const coupon of [null, ...pool]) {
           const order = evalOrder(platform, block, coupon);
-          if (!order) continue;
-          if (coupon) used.add(coupon.id);
-          dfs(i + 1, [...orders, order], used);
-          if (coupon) used.delete(coupon.id);
+          if (order) candidates.push({ order, coupon });
         }
       }
+      // 결제액이 낮은 후보부터 탐색해 가지치기 효과를 높임
+      candidates.sort((a, b) => a.order.payable - b.order.payable);
+      for (const { order, coupon } of candidates) {
+        if (best && partial + order.payable + suffix[i + 1] > best.payable) break;
+        if (coupon) used.add(coupon.id);
+        dfs(i + 1, [...orders, order], used, partial + order.payable);
+        if (coupon) used.delete(coupon.id);
+      }
     };
-    dfs(0, [], new Set());
+    dfs(0, [], new Set(), 0);
   }
   return best;
 }
@@ -189,25 +216,23 @@ function searchBest(
  * 상품별로 가격이 싼 플랫폼을 골라 플랫폼당 1주문으로 묶고,
  * 각 주문에 보유 쿠폰 중 할인액이 가장 큰 것을 자동 적용한다고 가정.
  */
-function buildBaseline(cartIds: string[], coupons: Coupon[]): CheckoutPlan {
+function buildBaseline(cart: Product[], coupons: Coupon[]): CheckoutPlan {
   const groups = new Map<Platform, number[]>();
-  cartIds.forEach((id, idx) => {
-    const product = getProduct(id);
-    if (!product) throw new Error(`알 수 없는 상품: ${id}`);
+  cart.forEach((product, idx) => {
     let cheapest: Platform | null = null;
     for (const platform of PLATFORMS) {
       const price = product.prices[platform];
       if (price === undefined) continue;
       if (cheapest === null || price < (product.prices[cheapest] ?? Infinity)) cheapest = platform;
     }
-    if (cheapest === null) throw new Error(`판매처가 없는 상품: ${id}`);
+    if (cheapest === null) throw new Error(`판매처 가격이 없는 상품이에요: ${displayName(product)}`);
     groups.set(cheapest, [...(groups.get(cheapest) ?? []), idx]);
   });
 
   const used = new Set<string>();
   const orders: OrderPlan[] = [];
   for (const [platform, idxs] of groups) {
-    const lines = makeLines(platform, cartIds, idxs);
+    const lines = makeLines(platform, cart, idxs);
     if (!lines) continue;
     let chosen: OrderPlan | null = null;
     for (const coupon of coupons.filter((c) => c.platform === platform && !used.has(c.id))) {
@@ -248,23 +273,19 @@ function buildNotes(plan: CheckoutPlan): string[] {
 
 /**
  * 장바구니 최적화 메인 함수.
- * @param productIds 상품 ID 목록 (중복 허용)
- * @param couponIds 사용할 보유 쿠폰 ID 목록 (생략 시 전체 보유 쿠폰)
+ * @param cart 장바구니 상품 (샘플 또는 사용자가 링크로 입력한 상품)
+ * @param coupons 사용할 보유 쿠폰 목록
  */
-export function optimizeCart(productIds: string[], couponIds?: string[]): EngineResult {
-  if (productIds.length === 0) throw new Error('장바구니에 상품을 1개 이상 담아 주세요.');
-  if (productIds.length > MAX_CART_ITEMS) {
+export function optimizeCart(cart: Product[], coupons: Coupon[]): EngineResult {
+  if (cart.length === 0) throw new Error('장바구니에 상품을 1개 이상 담아 주세요.');
+  if (cart.length > MAX_CART_ITEMS) {
     throw new Error(`한 번에 최대 ${MAX_CART_ITEMS}개 상품까지 계산할 수 있어요.`);
   }
-  for (const id of productIds) {
-    if (!getProduct(id)) throw new Error(`알 수 없는 상품이에요: ${id}`);
-  }
 
-  const coupons = COUPONS.filter((c) => !couponIds || couponIds.includes(c.id));
-  const baseline = buildBaseline(productIds, coupons);
-  const ablyOnly = searchBest(productIds, coupons, ['ABLY'], 'ABLY_ONLY', '에이블리 최저 조합');
-  const zigzagOnly = searchBest(productIds, coupons, ['ZIGZAG'], 'ZIGZAG_ONLY', '지그재그 최저 조합');
-  const fitcart = searchBest(productIds, coupons, PLATFORMS, 'FITCART', '핏카트 추천 조합');
+  const baseline = buildBaseline(cart, coupons);
+  const ablyOnly = searchBest(cart, coupons, ['ABLY'], 'ABLY_ONLY', '에이블리 최저 조합');
+  const zigzagOnly = searchBest(cart, coupons, ['ZIGZAG'], 'ZIGZAG_ONLY', '지그재그 최저 조합');
+  const fitcart = searchBest(cart, coupons, PLATFORMS, 'FITCART', '핏카트 추천 조합');
   if (!fitcart) throw new Error('계산 가능한 결제 조합이 없어요.');
 
   const savings = baseline.payable - fitcart.payable;
@@ -272,11 +293,7 @@ export function optimizeCart(productIds: string[], couponIds?: string[]): Engine
     baseline.payable > 0 ? Math.round((savings / baseline.payable) * 1000) / 10 : 0;
 
   return {
-    items: productIds.map((id) => {
-      const p = getProduct(id);
-      if (!p) throw new Error(`알 수 없는 상품이에요: ${id}`);
-      return { productId: p.id, brand: p.brand, name: p.name, emoji: p.emoji };
-    }),
+    items: cart.map((p) => ({ productId: p.id, brand: p.brand, name: p.name, emoji: p.emoji })),
     baseline,
     plans: { ABLY_ONLY: ablyOnly, ZIGZAG_ONLY: zigzagOnly, FITCART: fitcart },
     savings,

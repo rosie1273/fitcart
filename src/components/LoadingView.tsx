@@ -21,7 +21,7 @@ export default function LoadingView() {
     <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
       <div className="relative h-20 w-20">
         <span className="absolute inset-0 animate-ping rounded-full bg-brand-soft" />
-        <span className="absolute inset-2 flex items-center justify-center rounded-full bg-gradient-to-br from-brand to-[#FF8FB5] text-2xl text-white shadow-card">
+        <span className="absolute inset-2 flex items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-2xl text-white shadow-card">
           ✦
         </span>
       </div>

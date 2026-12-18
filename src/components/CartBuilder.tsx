@@ -1,96 +1,149 @@
 'use client';
 
-import { COUPONS, MAX_CART_ITEMS, PLATFORM_LABEL, PRODUCTS, getProduct } from '@/lib/mockDb';
+import CouponForm from '@/components/CouponForm';
+import ProductForm from '@/components/ProductForm';
+import { COUPONS, MAX_CART_ITEMS, PLATFORM_LABEL, PRODUCTS, DEMO_CART_IDS, getProduct } from '@/lib/mockDb';
 import { won } from '@/lib/format';
-import type { Platform } from '@/lib/types';
+import type { Coupon, Platform, Product } from '@/lib/types';
 
 interface Props {
-  cartIds: string[];
-  setCartIds: (ids: string[]) => void;
-  couponIds: string[];
-  setCouponIds: (ids: string[]) => void;
+  items: Product[];
+  setItems: (items: Product[]) => void;
+  coupons: Coupon[];
+  setCoupons: (coupons: Coupon[]) => void;
   onAnalyze: () => void;
-  onDemo: () => void;
   error: string | null;
 }
 
 const PLATFORMS: Platform[] = ['ABLY', 'ZIGZAG'];
 
-export default function CartBuilder({
-  cartIds,
-  setCartIds,
-  couponIds,
-  setCouponIds,
-  onAnalyze,
-  onDemo,
-  error,
-}: Props) {
-  const toggleProduct = (id: string) => {
-    if (cartIds.includes(id)) {
-      setCartIds(cartIds.filter((x) => x !== id));
-    } else if (cartIds.length < MAX_CART_ITEMS) {
-      setCartIds([...cartIds, id]);
-    }
+/** 쿠폰 조건을 한 줄 요약 (예: 10% · 최대 8,000원 · 40,000원 이상 · 전체 상품) */
+function describeCoupon(c: Coupon, items: Product[]): string {
+  const parts: string[] = [];
+  parts.push(c.type === 'fixed' ? won(c.value) : `${c.value}%`);
+  if (c.maxDiscount) parts.push(`최대 ${won(c.maxDiscount)}`);
+  parts.push(c.minOrder > 0 ? `${won(c.minOrder)} 이상` : '금액 제한 없음');
+  if (c.targetProductIds) {
+    const names = c.targetProductIds
+      .map((id) => items.find((i) => i.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+    parts.push(names.length > 0 ? `${names.join(', ')}만` : '선택 상품 (담기 전)');
+  } else {
+    parts.push('전체 상품');
+  }
+  return parts.join(' · ');
+}
+
+export default function CartBuilder({ items, setItems, coupons, setCoupons, onAnalyze, error }: Props) {
+  const isFull = items.length >= MAX_CART_ITEMS;
+
+  const addItem = (product: Product) => {
+    if (items.length < MAX_CART_ITEMS) setItems([...items, product]);
+  };
+  const removeItem = (index: number) => setItems(items.filter((_, i) => i !== index));
+
+  const toggleSample = (product: Product) => {
+    const exists = items.some((i) => i.id === product.id);
+    if (exists) setItems(items.filter((i) => i.id !== product.id));
+    else if (!isFull) setItems([...items, product]);
   };
 
-  const toggleCoupon = (id: string) => {
-    setCouponIds(couponIds.includes(id) ? couponIds.filter((x) => x !== id) : [...couponIds, id]);
+  const loadSampleItems = () => {
+    setItems(DEMO_CART_IDS.map((id) => getProduct(id)).filter((p): p is Product => Boolean(p)));
+  };
+
+  const addCoupon = (coupon: Coupon) => setCoupons([...coupons, coupon]);
+  const removeCoupon = (id: string) => setCoupons(coupons.filter((c) => c.id !== id));
+  const loadSampleCoupons = () => {
+    const existing = new Set(coupons.map((c) => c.id));
+    setCoupons([...coupons, ...COUPONS.filter((c) => !existing.has(c.id))]);
   };
 
   return (
-    <div className="space-y-6">
-      {/* 원클릭 데모 */}
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand to-[#FF8FB5] p-5 text-white shadow-card">
-        <p className="text-xs font-semibold opacity-90">심사위원 체험용</p>
-        <h2 className="mt-1 text-xl font-extrabold leading-snug">
-          3개 상품 장바구니,
-          <br />
-          최저가 시뮬레이션 한 번에 보기
-        </h2>
-        <button
-          type="button"
-          onClick={onDemo}
-          className="mt-4 w-full rounded-2xl bg-white py-3 text-sm font-bold text-brand-dark transition active:scale-[0.99]"
-        >
-          ✨ 원클릭 데모 실행
-        </button>
-      </section>
-
-      {/* 상품 담기 */}
+    <div className="space-y-7">
+      {/* 담은 상품 */}
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-base font-bold">담을 상품</h2>
+          <h2 className="text-base font-bold">담은 상품</h2>
           <span className="text-xs text-ink-muted">
-            {cartIds.length} / {MAX_CART_ITEMS}개 선택
+            {items.length} / {MAX_CART_ITEMS}개
           </span>
         </div>
-        <p className="mb-3 text-xs text-ink-muted">
-          테스트용 더미 상품입니다. 상품을 눌러 담거나 빼세요.
-        </p>
+        {items.length === 0 ? (
+          <p className="rounded-2xl bg-white p-4 text-center text-sm text-ink-muted shadow-sm">
+            아직 담은 상품이 없어요. 아래에서 링크로 추가하거나 샘플을 담아 보세요.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {items.map((item, index) => (
+              <li key={item.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xl">
+                  {item.emoji}
+                </span>
+                <span className="min-w-0 flex-1">
+                  {item.brand && <span className="block text-[11px] font-semibold text-ink-muted">{item.brand}</span>}
+                  <span className="block truncate text-sm font-semibold">{item.name}</span>
+                  <span className="block truncate text-[11px] text-ink-muted">
+                    {PLATFORMS.filter((pf) => item.prices[pf] !== undefined)
+                      .map((pf) => `${PLATFORM_LABEL[pf]} ${won(item.prices[pf] ?? 0)}`)
+                      .join(' · ')}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeItem(index)}
+                  className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-gray-100"
+                  aria-label={`${item.name} 빼기`}
+                >
+                  빼기
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 링크로 상품 추가 */}
+      <section>
+        <h2 className="mb-3 text-base font-bold">링크로 상품 추가</h2>
+        <ProductForm onAdd={addItem} disabled={isFull} />
+        {isFull && <p className="mt-2 text-xs text-ink-muted">최대 {MAX_CART_ITEMS}개까지 담을 수 있어요.</p>}
+      </section>
+
+      {/* 샘플 상품 */}
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-bold">샘플 상품</h2>
+          <button
+            type="button"
+            onClick={loadSampleItems}
+            className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-dark shadow-sm transition active:scale-[0.98]"
+          >
+            샘플 3개 담기
+          </button>
+        </div>
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {PRODUCTS.map((p) => {
-            const selected = cartIds.includes(p.id);
-            const disabled = !selected && cartIds.length >= MAX_CART_ITEMS;
+            const selected = items.some((i) => i.id === p.id);
+            const disabled = !selected && isFull;
             return (
               <li key={p.id}>
                 <button
                   type="button"
-                  onClick={() => toggleProduct(p.id)}
+                  onClick={() => toggleSample(p)}
                   disabled={disabled}
                   aria-pressed={selected}
                   className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition disabled:opacity-40 ${
-                    selected
-                      ? 'border-brand bg-brand-soft shadow-card'
-                      : 'border-transparent bg-white shadow-sm hover:border-brand-soft'
+                    selected ? 'border-brand bg-brand-soft' : 'border-transparent bg-white shadow-sm hover:border-brand-soft'
                   }`}
                 >
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFF1F6] text-2xl">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xl">
                     {p.emoji}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[11px] font-semibold text-ink-muted">{p.brand}</span>
                     <span className="block truncate text-sm font-semibold">{p.name}</span>
-                    <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+                    <span className="block truncate text-[11px] text-ink-muted">
                       {PLATFORMS.filter((pf) => p.prices[pf] !== undefined)
                         .map((pf) => `${PLATFORM_LABEL[pf]} ${won(p.prices[pf] ?? 0)}`)
                         .join(' · ')}
@@ -111,48 +164,51 @@ export default function CartBuilder({
         </ul>
       </section>
 
-      {/* 보유 쿠폰 */}
+      {/* 내 쿠폰 */}
       <section>
-        <h2 className="mb-3 text-base font-bold">보유 쿠폰</h2>
-        <div className="space-y-4">
-          {PLATFORMS.map((pf) => {
-            const list = COUPONS.filter((c) => c.platform === pf);
-            return (
-              <div key={pf}>
-                <p className="mb-2 text-xs font-bold text-ink-muted">{PLATFORM_LABEL[pf]}</p>
-                <ul className="space-y-2">
-                  {list.map((c) => {
-                    const checked = couponIds.includes(c.id);
-                    return (
-                      <li key={c.id}>
-                        <label className="flex cursor-pointer items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleCoupon(c.id)}
-                            className="h-4 w-4 accent-[#FF4F8B]"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">{c.name}</span>
-                            <span className="block text-[11px] text-ink-muted">
-                              {won(c.minOrder)} 이상
-                              {c.targetProductIds
-                                ? ` · 지정 상품 ${c.targetProductIds
-                                    .map((id) => getProduct(id)?.name)
-                                    .filter(Boolean)
-                                    .join(', ')}에만 적용`
-                                : ''}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
+        <div className="mb-3 flex items-end justify-between">
+          <h2 className="text-base font-bold">내 쿠폰</h2>
+          <span className="text-xs text-ink-muted">{coupons.length}장 입력됨</span>
         </div>
+
+        {coupons.length === 0 ? (
+          <p className="mb-3 rounded-2xl bg-white p-4 text-center text-sm text-ink-muted shadow-sm">
+            가진 쿠폰을 입력하면 그 조건을 반영해 계산해요. 쿠폰이 없어도 계산할 수 있어요.
+          </p>
+        ) : (
+          <ul className="mb-3 space-y-2">
+            {coupons.map((c) => (
+              <li key={c.id} className="flex items-start gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                <span className="mt-0.5 shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-dark">
+                  {PLATFORM_LABEL[c.platform]}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{c.name}</span>
+                  <span className="block text-[11px] text-ink-muted">{describeCoupon(c, items)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeCoupon(c.id)}
+                  className="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-gray-100"
+                  aria-label={`${c.name} 삭제`}
+                >
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mb-3 flex justify-end">
+          <button
+            type="button"
+            onClick={loadSampleCoupons}
+            className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-dark shadow-sm transition active:scale-[0.98]"
+          >
+            샘플 쿠폰 넣기
+          </button>
+        </div>
+        <CouponForm items={items} onAdd={addCoupon} />
       </section>
 
       {error && (
@@ -164,7 +220,7 @@ export default function CartBuilder({
       <button
         type="button"
         onClick={onAnalyze}
-        disabled={cartIds.length === 0}
+        disabled={items.length === 0}
         className="sticky bottom-4 w-full rounded-2xl bg-ink py-4 text-base font-bold text-white shadow-card transition active:scale-[0.99] disabled:bg-gray-300"
       >
         최저가 조합 찾기

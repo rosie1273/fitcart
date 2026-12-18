@@ -27,7 +27,7 @@ function PlanCard({
   return (
     <div
       className={`rounded-2xl p-4 ${
-        highlight ? 'bg-gradient-to-br from-brand to-[#FF8FB5] text-white shadow-card' : 'bg-white shadow-sm'
+        highlight ? 'bg-gradient-to-br from-brand to-brand-dark text-white shadow-card' : 'bg-white shadow-sm'
       }`}
     >
       <p className={`text-xs font-semibold ${highlight ? 'opacity-90' : 'text-ink-muted'}`}>{label}</p>
@@ -102,7 +102,7 @@ export default function FitReport({ report, onReset }: Props) {
   return (
     <div className="space-y-6 pb-10">
       {/* 절약 금액 히어로 */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand to-[#FF8FB5] p-6 text-white shadow-card">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand to-brand-dark p-6 text-white shadow-card">
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold">
             Fit-Report · {report.mode === 'ai' ? 'AI 분석' : '로컬 엔진'}

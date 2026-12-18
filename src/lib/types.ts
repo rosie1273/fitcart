@@ -8,6 +8,8 @@ export interface Product {
   category: string;
   /** 플랫폼별 정가. 판매하지 않는 플랫폼은 키를 생략 */
   prices: Partial<Record<Platform, number>>;
+  /** 사용자가 입력한 플랫폼별 상품 링크 (샘플 상품은 없음) */
+  links?: Partial<Record<Platform, string>>;
 }
 
 export interface Coupon {
