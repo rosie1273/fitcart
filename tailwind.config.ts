@@ -5,16 +5,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // FitCart 브랜드 컬러: 채도를 낮춘 차분한 하늘색
+        // FitCart 브랜드 컬러: 연한 민트 아쿠아
         brand: {
-          DEFAULT: '#3CC7D6', // 기본 포인트: 상큼한 아쿠아
-          dark: '#11A0B4', // 진한 텍스트·그라데이션 끝색
-          soft: '#E6F9FB', // 연한 배경
-          light: '#A3EBF3', // 장식용 보조색
+          DEFAULT: '#8ED3DB', // 기본 포인트
+          dark: '#3E9AA8', // 진한 텍스트·그라데이션 끝색 (글씨로 쓰여도 읽히도록 유지)
+          soft: '#F5FBFC', // 연한 배경
+          light: '#D6F1F4', // 장식용 보조색
         },
         ink: {
-          DEFAULT: '#14333C', // 짙은 청록 텍스트 (회색기 없음)
-          muted: '#4F7A84',
+          DEFAULT: '#2F4F57', // 본문 텍스트 (읽기 쉽게 진하게 유지)
+          muted: '#6E8D94',
         },
       },
       fontFamily: {
