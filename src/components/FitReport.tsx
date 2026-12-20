@@ -107,8 +107,12 @@ export default function FitReport({ report, onReset }: Props) {
           <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold">
             Fit-Report · {report.mode === 'ai' ? 'AI 분석' : '로컬 엔진'}
           </span>
-          <button type="button" onClick={onReset} className="text-xs font-semibold underline underline-offset-4 opacity-90">
-            다시 담기
+          <button
+            type="button"
+            onClick={onReset}
+            className="rounded-full bg-white px-4 py-2 text-xs font-extrabold text-brand-dark shadow-md transition hover:bg-brand-soft active:scale-[0.97]"
+          >
+            ↺ 다시 담기
           </button>
         </div>
         <p className="mt-5 text-sm font-semibold opacity-90">{report.headline}</p>

@@ -77,7 +77,7 @@ const manyCoupons = Array.from({ length: 30 }, (_, i) => ({
   minOrder: (i % 4) * 10000,
 }));
 const started = Date.now();
-const stress = optimizeCart(cart.concat(cart.slice(0, 2)), manyCoupons);
+const stress = optimizeCart(cart.slice(0, 5), manyCoupons);
 const elapsedMs = Date.now() - started;
 console.log(`쿠폰 30장 + 5개 상품 계산 시간: ${elapsedMs}ms`);
 check('쿠폰 30장일 때 3초 안에 계산', elapsedMs < 3000 && stress.plans.FITCART.payable > 0);

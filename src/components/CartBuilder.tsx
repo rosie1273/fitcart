@@ -41,6 +41,7 @@ export default function CartBuilder({ items, setItems, coupons, setCoupons, onAn
     if (items.length < MAX_CART_ITEMS) setItems([...items, product]);
   };
   const removeItem = (index: number) => setItems(items.filter((_, i) => i !== index));
+  const clearItems = () => setItems([]);
 
   const toggleSample = (product: Product) => {
     const exists = items.some((i) => i.id === product.id);
@@ -65,9 +66,20 @@ export default function CartBuilder({ items, setItems, coupons, setCoupons, onAn
       <section>
         <div className="mb-3 flex items-end justify-between">
           <h2 className="text-base font-bold">담은 상품</h2>
-          <span className="text-xs text-ink-muted">
-            {items.length} / {MAX_CART_ITEMS}개
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-ink-muted">
+              {items.length} / {MAX_CART_ITEMS}개
+            </span>
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={clearItems}
+                className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-ink-muted shadow-sm transition hover:bg-gray-100 active:scale-[0.98]"
+              >
+                전체 빼기
+              </button>
+            )}
+          </div>
         </div>
         {items.length === 0 ? (
           <p className="rounded-2xl bg-white p-4 text-center text-sm text-ink-muted shadow-sm">
@@ -119,7 +131,7 @@ export default function CartBuilder({ items, setItems, coupons, setCoupons, onAn
             onClick={loadSampleItems}
             className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-dark shadow-sm transition active:scale-[0.98]"
           >
-            샘플 3개 담기
+            샘플 {DEMO_CART_IDS.length}개 담기
           </button>
         </div>
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
